@@ -908,7 +908,9 @@
         var timerOnly = (l.items || []).every(function (it) { return !it.mode || it.mode === 'time'; });
         var totalMin = (l.items || []).reduce(function (a, it, idx) {
           var sets = num(it.sets) || 1;
-          var work = it.mode === 'reps' ? 0 : (num(it.timeSec) || 40) * sets;
+          var work = it.mode === 'reps'
+            ? (num(it.reps) || 10) * 3 * sets
+            : (num(it.timeSec) || 40) * sets;
           var prep = it.prepSec === undefined ? 5 : num(it.prepSec);
           var restSec = it.restSec === undefined ? 20 : num(it.restSec);
           var restCount = Math.max(0, sets - 1) + (idx < l.items.length - 1 ? 1 : 0);
@@ -1151,6 +1153,7 @@
     { id: 'hiit', name: 'HIIT', icon: '⏱️' },
     { id: 'functional', name: 'Функциональная', icon: '🔁' },
     { id: 'core', name: 'Пресс и корпус', icon: '🧘' },
+    { id: 'press', name: 'Пресс', icon: '🔥' },
     { id: 'legs', name: 'Ноги и ягодицы', icon: '🦵' },
     { id: 'glutes', name: 'Ягодицы', icon: '🍑' },
     { id: 'upper', name: 'Грудь, спина и руки', icon: '🏋️' },
@@ -1178,6 +1181,7 @@
 
   function workoutCategory(list) {
     if (list && list.category) return list.category;
+    if (list && list.name === 'Пресс Новичок') return 'press';
     if (list && list.focusGroup === 'Пресс') return 'core';
     if (list && list.focusGroup === 'Ноги') return 'legs';
     if (list && (list.focusGroup === 'Грудь' || list.focusGroup === 'Спина' || list.focusGroup === 'Руки')) return 'upper';
@@ -1186,6 +1190,82 @@
 
   function workoutCategoryName(list) {
     return trainingCategoryInfo(workoutCategory(list)).name;
+  }
+
+  var PRESS_BEGINNER_ITEMS = [
+    { name: 'Прыжки', mode: 'time', timeSec: 20 },
+    { name: 'Упражнение для пресса', mode: 'reps', reps: 16 },
+    { name: 'Качели', mode: 'reps', reps: 20 },
+    { name: 'Альпинист', mode: 'time', timeSec: 14 },
+    { name: 'Касание пяток', mode: 'reps', reps: 20 },
+    { name: 'Поднятие ног лёжа на спине', mode: 'reps', reps: 16 },
+    { name: 'Планка', mode: 'time', timeSec: 20 },
+    { name: 'Упражнение для пресса', mode: 'reps', reps: 12 },
+    { name: 'Качели', mode: 'reps', reps: 32 },
+    { name: 'Альпинист', mode: 'time', timeSec: 10 },
+    { name: 'Касание пяток', mode: 'reps', reps: 20 },
+    { name: 'Поднятие ног лёжа на спине', mode: 'reps', reps: 14 },
+    { name: 'Планка', mode: 'time', timeSec: 30 },
+    { name: 'Растяжка «кобра»', mode: 'time', timeSec: 30 },
+    { name: 'Скручивания в пояснице лёжа на полу', mode: 'time', timeSec: 30 },
+    { name: 'Скручивания в пояснице лёжа на полу', mode: 'time', timeSec: 30 }
+  ];
+
+  function ensurePressExercise(profile, name, index) {
+    var existing = profile[K.ex].filter(function (e) { return e.name === name; })[0];
+    if (existing) return existing.id;
+    var id = 'system_press_' + index;
+    profile[K.ex].push({
+      id: id,
+      name: name,
+      group: 'Пресс',
+      met: 4,
+      icon: '🔥',
+      mode: 'time',
+      timeSec: 30,
+      reps: 16,
+      sets: 1,
+      prepSec: 5,
+      restSec: 20,
+      note: 'Системное упражнение тренировки «Пресс Новичок».',
+      createdAt: new Date().toISOString(),
+      system: true
+    });
+    return id;
+  }
+
+  function seedPressBeginner(profile) {
+    if (!profile || profile[K.lists].some(function (l) { return l.systemId === 'press-beginner-v1'; })) return false;
+    var counters = {};
+    var items = PRESS_BEGINNER_ITEMS.map(function (item) {
+      counters[item.name] = (counters[item.name] || 0) + 1;
+      var exId = item.name === 'Прыжки' ? 'b_jumping_jack' :
+        item.name === 'Альпинист' ? 'b_mountain_climber' :
+        item.name === 'Планка' ? 'b_plank' :
+        ensurePressExercise(profile, item.name, Object.keys(counters).length);
+      return {
+        exId: exId,
+        name: item.name,
+        mode: item.mode,
+        sets: 1,
+        prepSec: 5,
+        timeSec: item.timeSec || 40,
+        reps: item.reps || 10,
+        restSec: 20
+      };
+    });
+    profile[K.lists].push({
+      id: 'system_press_beginner',
+      systemId: 'press-beginner-v1',
+      name: 'Пресс Новичок',
+      description: 'Мягкая тренировка пресса по программе из примеров: 16 упражнений, таймер и повторы.',
+      focusGroup: 'Пресс',
+      category: 'press',
+      items: items,
+      createdAt: new Date().toISOString(),
+      system: true
+    });
+    return true;
   }
   var globalExerciseCache = {};
 
@@ -2713,7 +2793,12 @@
     var merged = false;
     var tryMerge = setInterval(function () {
       if (getProfile()) {
-        if (!merged) { mergeDraft(); merged = true; }
+        if (!merged) {
+          mergeDraft();
+          var profile = profileData();
+          if (seedPressBeginner(profile)) persist(true);
+          merged = true;
+        }
         clearInterval(tryMerge);
       }
     }, 700);
