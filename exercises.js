@@ -865,6 +865,8 @@
      ========================================================================== */
   function renderLists() {
     setTitle('Тренировки');
+    var currentProfile = profileData();
+    if (currentProfile && seedPressBeginner(currentProfile)) persist(true);
     var lists = workoutLists();
     var category = trainingCategory;
     var html = '';
@@ -1235,7 +1237,7 @@
   }
 
   function seedPressBeginner(profile) {
-    if (!profile || profile[K.lists].some(function (l) { return l.systemId === 'press-beginner-v1'; })) return false;
+    if (!profile) return false;
     var counters = {};
     var items = PRESS_BEGINNER_ITEMS.map(function (item) {
       counters[item.name] = (counters[item.name] || 0) + 1;
@@ -1254,8 +1256,9 @@
         restSec: 20
       };
     });
-    profile[K.lists].push({
-      id: 'system_press_beginner',
+    var existing = profile[K.lists].filter(function (l) { return l.systemId === 'press-beginner-v1'; })[0];
+    var next = {
+      id: existing ? existing.id : 'system_press_beginner',
       systemId: 'press-beginner-v1',
       name: 'Пресс Новичок',
       description: 'Мягкая тренировка пресса по программе из примеров: 16 упражнений, таймер и повторы.',
@@ -1264,7 +1267,18 @@
       items: items,
       createdAt: new Date().toISOString(),
       system: true
-    });
+    };
+    if (existing) {
+      var changed = JSON.stringify(existing.items) !== JSON.stringify(next.items) ||
+        existing.name !== next.name || existing.category !== next.category;
+      if (changed) {
+        profile[K.lists].forEach(function (list, index) {
+          if (list.systemId === 'press-beginner-v1') profile[K.lists][index] = next;
+        });
+      }
+      return changed;
+    }
+    profile[K.lists].push(next);
     return true;
   }
   var globalExerciseCache = {};
