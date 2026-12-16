@@ -289,13 +289,6 @@
     refreshCurrentView();
   }
 
-  function categoryById(id) {
-    for (var i = 0; i < CATEGORIES.length; i++) {
-      if (CATEGORIES[i].id === id) return CATEGORIES[i];
-    }
-    return null;
-  }
-
   function findWorkoutLists() {
     var profile = window.currentProfileData;
     if (!profile || !Array.isArray(profile.workoutLists)) return [];
@@ -341,17 +334,17 @@
       if (match) usedIds[String(match.id)] = true;
 
       var visible = currentCategory === 'all' ||
-        !!match && String(match.category || '') === currentCategory;
+        (!!match && String(match.category || '') === currentCategory);
 
       row.style.display = visible ? '' : 'none';
     });
   }
 
   function updateCategoryButtons() {
-    var containers = document.querySelectorAll('#srx-root .srx-card');
+    var cards = document.querySelectorAll('#srx-root .srx-card');
     var section = null;
 
-    Array.prototype.forEach.call(containers, function (card) {
+    Array.prototype.forEach.call(cards, function (card) {
       if (card.textContent.indexOf('Разделы тренировок') !== -1) {
         section = card;
       }
